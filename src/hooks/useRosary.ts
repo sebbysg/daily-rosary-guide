@@ -1,57 +1,30 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { buildPrayerSequence, PrayerStep } from '../data/prayers';
 import { getTodaysMysterySet, mysteryGroups, MysterySet } from '../data/mysteries';
+import { StepChange } from '../lib/stepChange';
+import { EMPTY_STREAK, activeCount, completeDay, parseStreak, type StreakData } from '../lib/streak';
 
 export type AppScreen = 'home' | 'praying' | 'complete';
 
-export interface StreakData {
-  count: number;
-  lastDate: string;
-}
+export type { StreakData };
 
-function getTodayKey(): string {
-  return new Date().toISOString().split('T')[0];
-}
-
-const EMPTY_STREAK: StreakData = { count: 0, lastDate: '' };
-
-function isStreakData(value: unknown): value is StreakData {
-  if (typeof value !== 'object' || value === null) return false;
-  const candidate = value as Record<string, unknown>;
-  return (
-    typeof candidate.count === 'number' &&
-    Number.isFinite(candidate.count) &&
-    typeof candidate.lastDate === 'string'
-  );
-}
+const FADE_MS = 180;
 
 function loadStreak(): StreakData {
   try {
-    const raw = localStorage.getItem('rosary-streak');
-    if (!raw) return EMPTY_STREAK;
-    const parsed: unknown = JSON.parse(raw);
-    if (isStreakData(parsed)) {
-      return { count: parsed.count, lastDate: parsed.lastDate };
-    }
+    return parseStreak(localStorage.getItem('rosary-streak'));
   } catch {
-    // Private browsing, quota errors, or corrupt JSON should not block prayer.
+    // Private browsing can refuse storage. That should not block prayer.
     return EMPTY_STREAK;
   }
-  return EMPTY_STREAK;
 }
 
 function saveStreak(data: StreakData) {
-  localStorage.setItem('rosary-streak', JSON.stringify(data));
-}
-
-function computeNewStreak(current: StreakData): StreakData {
-  const today = getTodayKey();
-  const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0];
-  if (current.lastDate === today) return current;
-  if (current.lastDate === yesterday) {
-    return { count: current.count + 1, lastDate: today };
+  try {
+    localStorage.setItem('rosary-streak', JSON.stringify(data));
+  } catch {
+    // As above: finishing the Rosary matters more than saving the streak.
   }
-  return { count: 1, lastDate: today };
 }
 
 export function useRosary() {
@@ -60,47 +33,49 @@ export function useRosary() {
   const [stepIndex, setStepIndex] = useState(0);
   const [streak, setStreak] = useState<StreakData>(loadStreak);
   const [fade, setFade] = useState(true);
+  const stepChange = useRef(new StepChange(FADE_MS)).current;
 
   const mysterySet: MysterySet = getTodaysMysterySet();
   const group = mysteryGroups[mysterySet];
   const steps: PrayerStep[] = buildPrayerSequence();
 
   const startPraying = useCallback(() => {
+    stepChange.cancel();
     setStepIndex(0);
     setFade(true);
     setScreen('praying');
-  }, []);
+  }, [stepChange]);
+
+  const goToStep = useCallback((target: number) => {
+    const started = stepChange.start(target, steps.length, index => {
+      setStepIndex(index);
+      setFade(true);
+    });
+    if (started) setFade(false);
+  }, [stepChange, steps.length]);
 
   const advance = useCallback(() => {
+    if (stepChange.pending) return;
     if (stepIndex < steps.length - 1) {
-      setFade(false);
-      setTimeout(() => {
-        setStepIndex(i => i + 1);
-        setFade(true);
-      }, 180);
+      goToStep(stepIndex + 1);
     } else {
-      const newStreak = computeNewStreak(streak);
+      const newStreak = completeDay(streak, new Date());
       saveStreak(newStreak);
       setStreak(newStreak);
       setScreen('complete');
     }
-  }, [stepIndex, steps.length, streak]);
+  }, [stepChange, goToStep, stepIndex, steps.length, streak]);
 
   const goBack = useCallback(() => {
-    if (stepIndex > 0) {
-      setFade(false);
-      setTimeout(() => {
-        setStepIndex(i => i - 1);
-        setFade(true);
-      }, 180);
-    }
-  }, [stepIndex]);
+    goToStep(stepIndex - 1);
+  }, [goToStep, stepIndex]);
 
   const restart = useCallback(() => {
+    stepChange.cancel();
     setIntention('');
     setStepIndex(0);
     setScreen('home');
-  }, []);
+  }, [stepChange]);
 
   const currentStep = steps[stepIndex];
   const progress = steps.length > 0 ? (stepIndex + 1) / steps.length : 0;
@@ -128,7 +103,7 @@ export function useRosary() {
     goBack,
     restart,
     progress,
-    streak,
+    streak: { ...streak, count: activeCount(streak, new Date()) },
     fade,
     hmBeadsForCurrentDecade,
   };
