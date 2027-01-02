@@ -17,9 +17,27 @@ const DEFAULTS: Settings = {
 function load(): Settings {
   try {
     const raw = localStorage.getItem('rosary-settings');
-    if (raw) return { ...DEFAULTS, ...JSON.parse(raw) };
-  } catch {}
-  return DEFAULTS;
+    if (!raw) return DEFAULTS;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null) return DEFAULTS;
+    const candidate = parsed as Partial<Record<keyof Settings, unknown>>;
+    return {
+      readAloud:
+        typeof candidate.readAloud === 'boolean' ? candidate.readAloud : DEFAULTS.readAloud,
+      waitForFinish:
+        typeof candidate.waitForFinish === 'boolean'
+          ? candidate.waitForFinish
+          : DEFAULTS.waitForFinish,
+      voiceURI: typeof candidate.voiceURI === 'string' ? candidate.voiceURI : DEFAULTS.voiceURI,
+      speechRate:
+        typeof candidate.speechRate === 'number' && Number.isFinite(candidate.speechRate)
+          ? candidate.speechRate
+          : DEFAULTS.speechRate,
+    };
+  } catch {
+    // Private browsing, quota errors, or corrupt JSON should fall back to defaults.
+    return DEFAULTS;
+  }
 }
 
 function save(s: Settings) {

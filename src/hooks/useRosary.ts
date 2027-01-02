@@ -13,12 +13,31 @@ function getTodayKey(): string {
   return new Date().toISOString().split('T')[0];
 }
 
+const EMPTY_STREAK: StreakData = { count: 0, lastDate: '' };
+
+function isStreakData(value: unknown): value is StreakData {
+  if (typeof value !== 'object' || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.count === 'number' &&
+    Number.isFinite(candidate.count) &&
+    typeof candidate.lastDate === 'string'
+  );
+}
+
 function loadStreak(): StreakData {
   try {
     const raw = localStorage.getItem('rosary-streak');
-    if (raw) return JSON.parse(raw);
-  } catch {}
-  return { count: 0, lastDate: '' };
+    if (!raw) return EMPTY_STREAK;
+    const parsed: unknown = JSON.parse(raw);
+    if (isStreakData(parsed)) {
+      return { count: parsed.count, lastDate: parsed.lastDate };
+    }
+  } catch {
+    // Private browsing, quota errors, or corrupt JSON should not block prayer.
+    return EMPTY_STREAK;
+  }
+  return EMPTY_STREAK;
 }
 
 function saveStreak(data: StreakData) {

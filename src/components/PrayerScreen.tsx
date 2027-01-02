@@ -103,8 +103,11 @@ export default function PrayerScreen({
   const groupRef = useRef(group);
   groupRef.current = group;
 
+  const currentStepRef = useRef(currentStep);
+  currentStepRef.current = currentStep;
+
   useEffect(() => {
-    const text = getSpeechText(currentStep, groupRef.current);
+    const text = getSpeechText(currentStepRef.current, groupRef.current);
     if (readAloudRef.current && text) {
       onSpeakRef.current(text);
     }
