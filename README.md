@@ -1,6 +1,6 @@
 # Our Rosary
 
-A mobile-friendly daily Rosary guide for Catholic families. The app, titled **Our Rosary** in the browser, walks through the day's mysteries prayer by prayer, with a bead tracker, optional spoken prayers, dark mode, and a simple streak for consecutive days of prayer.
+A mobile-friendly daily Rosary guide for Catholic families. The app, titled **Our Rosary** in the browser, walks through the day's mysteries prayer by prayer, with a bead tracker, optional spoken prayers, dark mode, and a simple streak for consecutive days of prayer, counted on the device's own calendar.
 
 This is a Vite + React + TypeScript single-page app. Prayer progress, settings, and the streak are stored in the browser (`localStorage`). There is no backend.
 
@@ -57,13 +57,21 @@ npm run typecheck
 
 ## Tests
 
-This repository does not currently include an automated test suite or a `test` script.
+```bash
+npm test
+```
+
+The tests use Node's built-in test runner and need Node.js 22.18 or later. They cover the streak, moving between prayers, and the service worker. They do not open the app in a browser.
 
 ## Deployment
 
 The repository does not define a hosting target, custom domain, GitHub Pages site, or deploy workflow. After `npm run build`, the static files in `dist/` can be served by any static host.
 
-Serve the site from the domain root. The service worker (`public/sw.js`) registers at `/sw.js` and precaches `/`, `/index.html`, `/manifest.json`, and the app icons.
+Serve the site from the domain root. The service worker (`public/sw.js`) registers at `/sw.js` and keeps the app working offline:
+
+- The page itself comes from the network first, so people get a new version the next time they open the app. The saved copy is used when they are offline or the network takes longer than four seconds.
+- Files in `/assets/` have a new name in every build, so the saved copy is used first. Files that the current page no longer needs are deleted.
+- People who used a version from before 2 January 2027 see the old version once more, and the new one the time after.
 
 ## Continuous integration
 
